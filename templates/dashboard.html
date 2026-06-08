@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Auto-Healing AI Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; transition: background-color 0.3s, color 0.3s, border-color 0.3s, box-shadow 0.3s; }
+body { font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+/* ===== LIGHT MODE (burgundy) ===== */
+body.light { background: #f5e6ea; color: #2d1b1e; }
+body.light .navbar { background: rgba(245, 230, 234, 0.92); backdrop-filter: blur(8px); border-bottom: 1px solid #dcc4c9; }
+body.light .nav-title { color: #6b2e3a; }
+body.light .nav-link { background: #8b3a4a; color: #fff; }
+body.light .nav-link:hover { background: #a04c5c; box-shadow: 0 4px 14px rgba(139,58,74,0.3); }
+body.light .main-title { background: linear-gradient(135deg, #e8d0d5, #dcc4c9); color: #4a1f26; }
+body.light .controls button { transition: 0.2s; }
+body.light .status-card { background: #ffffff; border: 1px solid #e8d0d5; }
+body.light .status-card .label { color: #7a4e56; }
+body.light .status-card .value { color: #2d1b1e; }
+body.light .running .value { color: #22c55e; }
+body.light .stopped .value { color: #ef4444; }
+body.light .card { background: #ffffff; border: 1px solid #e8d0d5; }
+body.light .card h3 { color: #7a4e56; }
+body.light table th { border-bottom: 2px solid #dcc4c9; color: #7a4e56; }
+body.light table td { border-bottom: 1px solid #f0e0e4; color: #2d1b1e; }
+body.light .anomaly { color: #dc2626; font-weight: 700; }
+body.light .normal { color: #16a34a; }
+body.light .log-area { background: #fdf6f8; border: 1px solid #e8d0d5; }
+body.light .log-entry { border-bottom: 1px solid #f0e0e4; }
+body.light .log-time { color: #a07a82; }
+body.light .log-alert { color: #dc2626; }
+body.light .log-heal { color: #16a34a; }
+body.light .log-risk { color: #ea580c; }
+
+/* ===== DARK MODE ===== */
+body.dark { background: #1a1113; color: #e2d5d7; }
+body.dark .navbar { background: rgba(26, 17, 19, 0.92); backdrop-filter: blur(8px); border-bottom: 1px solid #2d1b1e; }
+body.dark .nav-title { color: #e8c4cb; }
+body.dark .nav-link { background: #c97a8a; color: #1a1113; }
+body.dark .nav-link:hover { background: #d98f9f; box-shadow: 0 4px 14px rgba(201,122,138,0.3); }
+body.dark .main-title { background: linear-gradient(135deg, #2d1b1e, #3d2529); color: #e8c4cb; }
+body.dark .status-card { background: #2d1b1e; border: 1px solid #3d2529; }
+body.dark .status-card .label { color: #c9a4ab; }
+body.dark .status-card .value { color: #e2d5d7; }
+body.dark .card { background: #2d1b1e; border: 1px solid #3d2529; }
+body.dark .card h3 { color: #c9a4ab; }
+body.dark table th { border-bottom: 2px solid #3d2529; color: #c9a4ab; }
+body.dark table td { border-bottom: 1px solid #3d2529; color: #e2d5d7; }
+body.dark .log-area { background: #120a0c; border: 1px solid #3d2529; }
+body.dark .log-entry { border-bottom: 1px solid #2d1b1e; }
+body.dark .log-time { color: #7a5a62; }
+
+/* ===== TOGGLE ===== */
+.toggle-wrap { display: flex; align-items: center; gap: 10px; }
+.toggle-switch { position: relative; width: 50px; height: 26px; cursor: pointer; }
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+.toggle-slider { position: absolute; inset: 0; border-radius: 26px; border: 2px solid; transition: 0.3s; }
+body.light .toggle-slider { background: #8b3a4a; border-color: #8b3a4a; }
+body.dark .toggle-slider { background: #c97a8a; border-color: #c97a8a; }
+.toggle-slider::before { content: ''; position: absolute; height: 18px; width: 18px; left: 3px; bottom: 2px; border-radius: 50%; background: #fff; transition: 0.3s; }
+.toggle-switch input:checked + .toggle-slider::before { transform: translateX(24px); }
+body.dark .toggle-slider::before { background: #1a1113; }
+.toggle-label { font-size: 13px; font-weight: 600; }
+body.light .toggle-label { color: #6b3f47; }
+body.dark .toggle-label { color: #c9a4ab; }
+
+/* ===== COMMON ===== */
+.navbar { position: fixed; top: 0; left: 0; right: 0; z-index: 100; padding: 12px 30px; display: flex; justify-content: space-between; align-items: center; }
+.nav-title { font-size: 18px; font-weight: 800; letter-spacing: 0.5px; }
+.nav-links { display: flex; align-items: center; gap: 14px; }
+.nav-link { padding: 8px 18px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 13px; transition: 0.2s; }
+body { padding: 70px 20px 20px; }
+.main-title { text-align: center; font-size: 26px; padding: 14px; border-radius: 12px; margin-bottom: 18px; letter-spacing: 1px; font-weight: 700; }
+.controls { display: flex; gap: 10px; justify-content: center; margin-bottom: 16px; flex-wrap: wrap; }
+.controls button { padding: 9px 22px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.btn-start { background: #22c55e; color: #fff; }
+.btn-start:hover { background: #16a34a; }
+.btn-stop { background: #ef4444; color: #fff; }
+.btn-stop:hover { background: #dc2626; }
+.btn-reset { background: #64748b; color: #fff; }
+.btn-reset:hover { background: #475569; }
+.btn-cycle { background: #8b3a4a; color: #fff; }
+body.dark .btn-cycle { background: #c97a8a; color: #1a1113; }
+.btn-cycle:hover { opacity: 0.85; }
+.controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+.status-bar { display: flex; gap: 16px; justify-content: center; margin-bottom: 16px; flex-wrap: wrap; }
+.status-card { padding: 10px 22px; border-radius: 10px; text-align: center; min-width: 110px; }
+.status-card .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+.status-card .value { font-size: 20px; font-weight: 700; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.card { border-radius: 12px; padding: 14px; }
+.card h3 { font-size: 13px; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; padding: 7px 5px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+td { padding: 5px; }
+.anomaly { font-weight: 700; }
+.normal { }
+.full { grid-column: 1 / -1; }
+.log-area { border-radius: 8px; padding: 10px; max-height: 260px; overflow-y: auto; font-family: 'Consolas', monospace; font-size: 12px; }
+.log-entry { padding: 2px 0; }
+.log-time { }
+.log-alert { }
+.log-heal { }
+.log-risk { }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body class="light">
+
+<nav class="navbar">
+  <div class="nav-title">🛡️ NeuraHeal</div>
+  <div class="nav-links">
+    <div class="toggle-wrap">
+      <span class="toggle-label" id="toggleLabel">☀️ Light</span>
+      <label class="toggle-switch">
+        <input type="checkbox" id="themeToggle">
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+    <a href="/" class="nav-link">🏠 Home</a>
+  </div>
+</nav>
+
+<h1 class="main-title">Live Monitoring Dashboard</h1>
+
+<div class="controls">
+  <button class="btn-start" id="startBtn" onclick="startEngine()">▶ Start Auto-Monitor</button>
+  <button class="btn-stop" id="stopBtn" onclick="stopEngine()" disabled>■ Stop</button>
+  <button class="btn-cycle" id="cycleBtn" onclick="runCycle()">⏱ Run One Cycle</button>
+  <button class="btn-reset" onclick="resetEngine()">↻ Reset</button>
+</div>
+
+<div class="status-bar">
+  <div class="status-card stopped" id="statusCard">
+    <div class="label">Engine</div>
+    <div class="value" id="statusValue">Stopped</div>
+  </div>
+  <div class="status-card">
+    <div class="label">Cycles</div>
+    <div class="value" id="cycleCount">0</div>
+  </div>
+  <div class="status-card">
+    <div class="label">Anomalies</div>
+    <div class="value" id="anomalyCount">0</div>
+  </div>
+  <div class="status-card">
+    <div class="label">Healing</div>
+    <div class="value" id="healCount">0</div>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h3>📊 Server Metrics</h3>
+    <div style="height: 200px"><canvas id="metricsChart"></canvas></div>
+  </div>
+  <div class="card">
+    <h3>📈 CPU Trend</h3>
+    <div style="height: 200px"><canvas id="trendChart"></canvas></div>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h3>🖥️ Current Metrics</h3>
+    <div id="metricsTable"><p style="color:var(--muted)">Run a cycle to see data</p></div>
+  </div>
+  <div class="card">
+    <h3>⚠️ Anomalies & Healing</h3>
+    <div id="anomalyPanel"><p style="color:var(--muted)">No anomalies yet</p></div>
+  </div>
+</div>
+
+<div class="card full">
+  <h3>📋 Risk Predictions</h3>
+  <div id="riskPanel"><p style="color:var(--muted)">No risk predictions yet</p></div>
+</div>
+
+<div class="card full">
+  <h3>📝 Event Log</h3>
+  <div class="log-area" id="logArea"><p style="color:var(--muted)">Waiting for events...</p></div>
+</div>
+
+<script>
+let metricsChartInstance = null;
+let trendChartInstance = null;
+let pollTimer = null;
+const COLORS = { s1: '#22c55e', s2: '#3b82f6', s3: '#f97316', s4: '#a855f7' };
+
+// Theme toggle
+const toggle = document.getElementById('themeToggle');
+const body = document.body;
+const tlabel = document.getElementById('toggleLabel');
+
+function setTheme(isDark) {
+  body.className = isDark ? 'dark' : 'light';
+  toggle.checked = isDark;
+  tlabel.textContent = isDark ? '🌙 Dark' : '☀️ Light';
+  localStorage.setItem('theme', isDark ? 'dark' : 'light');
+}
+
+toggle.addEventListener('change', () => setTheme(toggle.checked));
+const saved = localStorage.getItem('theme');
+if (saved) setTheme(saved === 'dark');
+
+// --- Dashboard ---
+function log(msg, type='info') {
+  const area = document.getElementById('logArea');
+  const cls = type === 'alert' ? 'log-alert' : type === 'heal' ? 'log-heal' : type === 'risk' ? 'log-risk' : '';
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.innerHTML = `<span class="log-time">[${new Date().toLocaleTimeString()}]</span> <span class="${cls}">${msg}</span>`;
+  area.appendChild(entry);
+  area.scrollTop = area.scrollHeight;
+}
+
+async function api(url, opts={}) {
+  const res = await fetch(url, opts);
+  return res.json();
+}
+
+async function runCycle() {
+  document.getElementById('cycleBtn').disabled = true;
+  const data = await api('/api/cycle', { method: 'POST' });
+  updateDashboard(data);
+  log('Manual cycle completed', 'info');
+  document.getElementById('cycleBtn').disabled = false;
+}
+
+async function startEngine() {
+  const data = await api('/api/start', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({interval: 2}) });
+  if (data.status === 'started') {
+    document.getElementById('startBtn').disabled = true;
+    document.getElementById('stopBtn').disabled = false;
+    document.getElementById('statusValue').textContent = 'Running';
+    document.getElementById('statusCard').className = 'status-card running';
+    log('Auto-monitor started (2s interval)', 'info');
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(pollStatus, 2000);
+  }
+}
+
+async function stopEngine() {
+  await api('/api/stop', { method: 'POST' });
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = true;
+  document.getElementById('statusValue').textContent = 'Stopped';
+  document.getElementById('statusCard').className = 'status-card stopped';
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  log('Auto-monitor stopped', 'info');
+}
+
+async function resetEngine() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  await api('/api/reset', { method: 'POST' });
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = true;
+  document.getElementById('statusValue').textContent = 'Stopped';
+  document.getElementById('statusCard').className = 'status-card stopped';
+  document.getElementById('cycleCount').textContent = '0';
+  document.getElementById('anomalyCount').textContent = '0';
+  document.getElementById('healCount').textContent = '0';
+  document.getElementById('metricsTable').innerHTML = '<p>Reset</p>';
+  document.getElementById('anomalyPanel').innerHTML = '<p>No anomalies yet</p>';
+  document.getElementById('riskPanel').innerHTML = '<p>No risk predictions yet</p>';
+  document.getElementById('logArea').innerHTML = '<p>Reset — waiting for events...</p>';
+  if (metricsChartInstance) { metricsChartInstance.destroy(); metricsChartInstance = null; }
+  if (trendChartInstance) { trendChartInstance.destroy(); trendChartInstance = null; }
+  log('Engine reset', 'info');
+}
+
+async function pollStatus() {
+  const status = await api('/api/status');
+  if (status.running) {
+    const hist = await api('/api/history');
+    if (hist.metrics && hist.metrics.length > 0) {
+      updateDashboard({
+        metrics: hist.metrics[hist.metrics.length - 1],
+        anomalies: hist.anomalies[hist.anomalies.length - 1] || [],
+        risks: hist.risks[hist.risks.length - 1] || [],
+        healing: hist.healing_actions[hist.healing_actions.length - 1] || []
+      });
+      document.getElementById('cycleCount').textContent = hist.timestamps.length;
+    }
+  }
+}
+
+function getServerColor(srv) {
+  const map = { 'server-1': COLORS.s1, 'server-2': COLORS.s2, 'server-3': COLORS.s3, 'server-4': COLORS.s4 };
+  return map[srv] || '#94a3b8';
+}
+
+function updateDashboard(data) {
+  if (!data || !data.metrics) return;
+  const metrics = data.metrics;
+  const anomalies = data.anomalies || [];
+  const risks = data.risks || [];
+
+  const totalActions = anomalies.reduce((sum, a) => sum + (a.actions || []).length, 0);
+  document.getElementById('anomalyCount').textContent = anomalies.length;
+  document.getElementById('healCount').textContent = totalActions;
+
+  // Metrics table
+  let mhtml = '<table><tr><th>Server</th><th>CPU %</th><th>Memory %</th><th>Errors</th><th>Status</th></tr>';
+  const anomalyServers = new Set(anomalies.map(a => a.server));
+  metrics.forEach(m => {
+    const isAnom = anomalyServers.has(m.Server);
+    mhtml += `<tr><td>${m.Server}</td><td>${m.CPU}</td><td>${m.Memory}</td><td>${m.Errors}</td><td class="${isAnom ? 'anomaly' : 'normal'}">${isAnom ? '⚠️ ALERT' : '✓ OK'}</td></tr>`;
+  });
+  mhtml += '</table>';
+  document.getElementById('metricsTable').innerHTML = mhtml;
+
+  // Bar chart
+  const ctx1 = document.getElementById('metricsChart').getContext('2d');
+  if (metricsChartInstance) metricsChartInstance.destroy();
+  metricsChartInstance = new Chart(ctx1, {
+    type: 'bar',
+    data: {
+      labels: metrics.map(m => m.Server),
+      datasets: [
+        { label: 'CPU %', data: metrics.map(m => m.CPU), backgroundColor: '#22c55e', borderRadius: 4 },
+        { label: 'Memory %', data: metrics.map(m => m.Memory), backgroundColor: '#3b82f6', borderRadius: 4 },
+        { label: 'Errors', data: metrics.map(m => m.Errors), backgroundColor: '#ef4444', borderRadius: 4 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: body.className === 'dark' ? '#c9a4ab' : '#7a4e56' } } },
+      scales: {
+        y: { beginAtZero: true, max: 100, grid: { color: body.className === 'dark' ? '#2d1b1e' : '#f0e0e4' }, ticks: { color: body.className === 'dark' ? '#7a5a62' : '#a07a82' } },
+        x: { ticks: { color: body.className === 'dark' ? '#7a5a62' : '#a07a82' } }
+      }
+    }
+  });
+
+  // Trend
+  updateTrendChart();
+
+  // Anomalies
+  if (anomalies.length === 0) {
+    document.getElementById('anomalyPanel').innerHTML = '<p style="color:#16a34a">✓ All servers normal</p>';
+  } else {
+    let ahtml = '<table><tr><th>Server</th><th>CPU</th><th>Memory</th><th>Issues</th><th>Actions</th></tr>';
+    anomalies.forEach(a => {
+      const issueText = (a.issues||[]).length > 0 ? (a.issues||[]).join(', ') : 'ML outlier pattern';
+      const actionText = (a.actions||[]).length > 0 ? (a.actions||[]).join('<br>') : '<span style="color:#a07a82;font-style:italic">No threshold breached</span>';
+      ahtml += `<tr><td>${a.server}</td><td class="anomaly">${a.cpu}%</td><td class="anomaly">${a.memory}%</td><td>${issueText}</td><td style="font-size:12px">${actionText}</td></tr>`;
+    });
+    ahtml += '</table>';
+    document.getElementById('anomalyPanel').innerHTML = ahtml;
+
+    anomalies.forEach(a => {
+      if ((a.issues||[]).length > 0) {
+        log(`ALERT ${a.server}: ${(a.issues||[]).join(', ')}`, 'alert');
+        (a.actions||[]).forEach(act => log(`→ ${a.server}: ${act}`, 'heal'));
+      } else {
+        log(`ML flagged ${a.server} (CPU:${a.cpu}% Mem:${a.memory}% Err:${a.errors})`, 'alert');
+      }
+    });
+  }
+
+  // Risk
+  if (risks.length === 0) {
+    document.getElementById('riskPanel').innerHTML = '<p>No elevated risks</p>';
+  } else {
+    let rhtml = '<table><tr><th>Server</th><th>Score</th><th>Level</th><th>CPU Trend</th></tr>';
+    risks.forEach(r => {
+      const lvlColor = r.risk_level === 'High' ? '#ef4444' : r.risk_level === 'Medium' ? '#ea580c' : '#16a34a';
+      rhtml += `<tr><td>${r.server}</td><td>${(r.risk_score || 0).toFixed(1)}</td><td style="color:${lvlColor};font-weight:700">${r.risk_level}</td><td>${(r.cpu_trend || 0).toFixed(2)}</td></tr>`;
+      log(`RISK-${r.risk_level} ${r.server}: ${(r.risk_score || 0).toFixed(1)}`, 'risk');
+    });
+    rhtml += '</table>';
+    document.getElementById('riskPanel').innerHTML = rhtml;
+  }
+}
+
+async function updateTrendChart() {
+  const hist = await api('/api/history');
+  if (!hist.metrics || hist.metrics.length < 2) return;
+  const servers = hist.metrics[0].map(m => m.Server);
+  const labels = hist.timestamps.map(t => t.slice(-5));
+  const isDark = body.className === 'dark';
+  const datasets = servers.map(srv => ({
+    label: srv,
+    data: hist.metrics.map(c => { const r = c.find(m => m.Server === srv); return r ? r.CPU : 0; }),
+    borderColor: getServerColor(srv),
+    backgroundColor: 'transparent',
+    tension: 0.3,
+    pointRadius: 3
+  }));
+  const ctx2 = document.getElementById('trendChart').getContext('2d');
+  if (trendChartInstance) trendChartInstance.destroy();
+  trendChartInstance = new Chart(ctx2, {
+    type: 'line',
+    data: { labels, datasets },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: isDark ? '#c9a4ab' : '#7a4e56' } } },
+      scales: {
+        y: { beginAtZero: true, max: 100, grid: { color: isDark ? '#2d1b1e' : '#f0e0e4' }, ticks: { color: isDark ? '#7a5a62' : '#a07a82' } },
+        x: { ticks: { color: isDark ? '#7a5a62' : '#a07a82' } }
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>

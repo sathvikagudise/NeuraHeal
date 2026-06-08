@@ -10,3 +10,7 @@ venv/
 .venv/
 logs/
 reports/
+AI auto healing/
+*.pyc
+.DS_Store
+thumbs.db
